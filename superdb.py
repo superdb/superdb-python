@@ -87,7 +87,7 @@ class Client():
                 if type_count > 1:
                     raise MixedTypesError(
                         f'Query result contains {type_count} distinct types; results '
-                        f'would be silently truncated. Use \'| blend\' to merge types '
+                        f'would be silently truncated. Use \'| fuse\' to merge types '
                         f'into one, or pass safe=False to skip this check and accept '
                         f'partial results.',
                         type_count,

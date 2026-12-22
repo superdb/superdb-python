@@ -242,6 +242,13 @@ def test_multiple_record_types_raises_mixed_types_error(client):
         with pytest.raises(MixedTypesError) as exc_info:
             list(client.query(f'from {name}'))
         assert exc_info.value.type_count == 2
+        # What the error suggests should work.
+        assert "'| fuse'" in str(exc_info.value)
+        results = list(client.query(f'from {name} | fuse'))
+        assert sorted(results, key=str) == [
+            {'a': 1, 'b': None},
+            {'a': None, 'b': 'hello'},
+        ]
     finally:
         client.delete_table(name)
 
