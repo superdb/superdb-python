@@ -25,15 +25,20 @@ jobs:
           repository: superdb/super
           ref: ${{ inputs.super_ref || 'main' }}
           path: super
-      - uses: actions/setup-go@v5
+      # As in super's own CI.
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          echo "RUSTUP_TOOLCHAIN=stable" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
         with:
-          go-version-file: super/go.mod
-          cache-dependency-path: super/go.sum
-      - run: go build -o $GITHUB_WORKSPACE/bin/super ./cmd/super
-        working-directory: super
+          workspaces: super
+          shared-key: super
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: make -C super build
       - name: Start super db serve (no auth)
         run: |
-          $GITHUB_WORKSPACE/bin/super db serve -l localhost:9867 $(mktemp -d) &
+          $GITHUB_WORKSPACE/super/target/release/super db serve -l localhost:9867 $(mktemp -d) &
           for i in $(seq 1 30); do
             curl -sf http://localhost:9867/status 2>/dev/null && break
             sleep 1
@@ -54,23 +59,26 @@ jobs:
           repository: superdb/super
           ref: ${{ inputs.super_ref || 'main' }}
           path: super
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: super/go.mod
-          cache-dependency-path: super/go.sum
-      - name: Build super and gentoken
+      # As in super's own CI.
+      - name: Install Rust
         run: |
-          go build -o $GITHUB_WORKSPACE/bin/super ./cmd/super
-          go build -o $GITHUB_WORKSPACE/bin/gentoken ./cmd/gentoken
-        working-directory: super
+          rustup toolchain install stable --profile minimal
+          echo "RUSTUP_TOOLCHAIN=stable" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: super
+          shared-key: super
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build super and gentoken
+        run: make -C super build
       - name: Start super db serve (with auth)
         run: |
-          $GITHUB_WORKSPACE/bin/super db serve -l localhost:9867 \
+          $GITHUB_WORKSPACE/super/target/release/super db serve -l localhost:9867 \
             -auth.enabled=t \
             -auth.audience=a \
             -auth.clientid=c \
             -auth.domain=d \
-            -auth.jwkspath=$GITHUB_WORKSPACE/super/service/testdata/auth-public-jwks.json \
+            -auth.jwkspath=$GITHUB_WORKSPACE/super/ztests/service/testdata/auth-public-jwks.json \
             $(mktemp -d) &
           for i in $(seq 1 30); do
             curl -sf http://localhost:9867/status 2>/dev/null && break
@@ -78,11 +86,11 @@ jobs:
           done
       - name: Store auth token
         run: |
-          token=$($GITHUB_WORKSPACE/bin/gentoken \
+          token=$($GITHUB_WORKSPACE/super/target/release/gentoken \
             -audience a -domain d -keyid testkey \
-            -privatekeyfile $GITHUB_WORKSPACE/super/service/testdata/auth-private-key \
+            -privatekeyfile $GITHUB_WORKSPACE/super/ztests/service/testdata/auth-private-key \
             -tenantid t -userid u)
-          $GITHUB_WORKSPACE/bin/super db attach -q -token "$token" http://localhost:9867
+          $GITHUB_WORKSPACE/super/target/release/super db attach -q -token "$token" http://localhost:9867
       - uses: actions/setup-python@v5
         with:
           python-version: '3.x'
